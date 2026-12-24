@@ -1,0 +1,58 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/**'
+      - 'android/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check game source
+        run: |
+          if [ ! -s game/index.html ]; then
+            echo "::error::Add the game HTML file as game/index.html before building."
+            exit 1
+          fi
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Prepare WebView assets
+        run: |
+          mkdir -p android/app/src/main/assets
+          cp game/index.html android/app/src/main/assets/index.html
+
+      - name: Build APK
+        working-directory: android
+        run: gradle assembleDebug
+
+      - name: Prepare release APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ToletFait.apk
+
+      - name: Publish APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: TOLET FAIT Android ${{ github.run_number }}
+          files: ToletFait.apk
+          generate_release_notes: true
