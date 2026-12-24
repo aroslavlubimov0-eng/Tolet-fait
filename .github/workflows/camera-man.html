@@ -1,0 +1,2542 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Camera Man</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden; background: #0a0a0a;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Segoe UI', Arial, sans-serif;
+  }
+  #game { position: relative; overflow: hidden; background: #000; box-shadow: 0 0 60px rgba(0,0,0,0.85); }
+  #game canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: block; }
+
+  #menuUI {
+    position: absolute; inset: 0; z-index: 10; pointer-events: none;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: flex-end;
+    padding-bottom: 34px;
+  }
+  .chips {
+    position: absolute; top: 16px; left: 16px;
+    color: #fff; font-size: 18px; font-weight: 600;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .level-info {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    color: #fff; font-size: 17px; font-weight: 600;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6);
+  }
+  .buttons {
+    display: flex; gap: 14px; align-items: center;
+    pointer-events: auto; margin-bottom: 18px;
+  }
+
+  button {
+    font-family: inherit; color: #fff;
+    background: rgba(120,120,120,0.7);
+    border: none; cursor: pointer;
+    transition: background 0.2s ease, transform 0.08s ease;
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    text-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.25);
+  }
+  button:hover { background: rgba(150,150,150,0.82); }
+  button:active { transform: scale(0.97); }
+
+  #playBtn { padding: 15px 52px; font-size: 24px; font-weight: 600; border-radius: 13px; letter-spacing: 1px; }
+  #shopBtn {
+    width: 66px; height: 66px; font-size: 11px; font-weight: 600; border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.15;
+  }
+
+  #otherShopBtn {
+    position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+    width: 74px; height: 74px; border-radius: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: auto;
+  }
+  #otherShopBtn .colon { font-size: 30px; font-weight: 700; line-height: 1; }
+  #otherShopBtn .other-label { font-size: 10px; font-weight: 600; opacity: 0.9; margin-top: 2px; }
+
+  .upgrade-buttons { display: flex; gap: 16px; pointer-events: auto; }
+  .upgrade-btn {
+    width: 100px; height: 100px; border-radius: 16px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 3px; padding: 0; position: relative;
+  }
+  .upg-title { font-size: 14px; font-weight: 700; }
+  .upg-level { font-size: 11px; opacity: 0.85; }
+  .upg-price { font-size: 12px; font-weight: 700; margin-top: 2px; }
+
+  @keyframes upgradePop {
+    0% { transform: scale(1); }
+    35% { transform: scale(0.88); }
+    65% { transform: scale(1.09); }
+    100% { transform: scale(1); }
+  }
+  .upgrade-btn.pop { animation: upgradePop 0.38s ease; }
+
+  @keyframes upgradeDeny {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    75% { transform: translateX(6px); }
+  }
+  .upgrade-btn.deny { animation: upgradeDeny 0.3s ease; }
+
+  #pauseBtn {
+    position: absolute; top: 16px; right: 16px; z-index: 20;
+    width: 48px; height: 48px; border-radius: 12px; font-size: 20px;
+    display: none; align-items: center; justify-content: center;
+  }
+  #hpWrap {
+    position: absolute; top: 16px; left: 16px; z-index: 20;
+    width: 180px; height: 22px;
+    background: rgba(0,0,0,0.45); border-radius: 11px; overflow: hidden;
+    display: none;
+  }
+  #hpFill { height: 100%; width: 100%; background: rgba(255,255,255,0.85); transition: width 0.15s; }
+
+  #bossBar {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    width: 56%; height: 18px;
+    background: rgba(0,0,0,0.5); border-radius: 9px; overflow: hidden;
+    display: none; z-index: 20;
+  }
+  #bossFill { height: 100%; width: 100%; background: #fff; transition: width 0.15s; }
+
+  #abilityHud {
+    position: absolute; top: 46px; left: 16px; z-index: 20;
+    color: #fff; font-size: 14px; font-weight: 600;
+    background: rgba(0,0,0,0.45); padding: 6px 12px; border-radius: 10px;
+    display: none; text-shadow: 0 2px 6px rgba(0,0,0,0.5);
+  }
+
+  /* ===== МОБИЛЬНОЕ УПРАВЛЕНИЕ ===== */
+  #mobileControls { position: absolute; inset: 0; z-index: 25; pointer-events: none; display: none; }
+  #mcShield, #mcAttack, #mcSpecial, #mcLeft, #mcRight {
+    position: absolute; pointer-events: auto; touch-action: none;
+    user-select: none; -webkit-user-select: none;
+    display: flex; align-items: center; justify-content: center;
+    text-align: center; line-height: 1.1;
+  }
+  #mcAttack { right: 20px; bottom: 28px; width: 96px; height: 96px; border-radius: 50%; font-size: 16px; }
+  #mcShield { right: 128px; bottom: 40px; width: 76px; height: 76px; border-radius: 50%; font-size: 13px; }
+  #mcSpecial { right: 56px; bottom: 136px; width: 66px; height: 66px; border-radius: 50%; font-size: 15px; }
+  #mcLeft  { left: 22px;  bottom: 40px; width: 76px; height: 76px; border-radius: 18px; font-size: 24px; display: none; }
+  #mcRight { left: 112px; bottom: 40px; width: 76px; height: 76px; border-radius: 18px; font-size: 24px; display: none; }
+
+  #winPanel, #losePanel {
+    position: absolute; inset: 0; z-index: 30;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  #winPanel .card, #losePanel .card {
+    background: #6a6a6a; border-radius: 18px; padding: 36px 48px;
+    display: flex; flex-direction: column; align-items: center; gap: 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+  #winPanel h1, #losePanel h1 { color: #fff; font-size: 42px; text-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  #winPanel p, #losePanel p { color: #fff; font-size: 22px; font-weight: 600; }
+  #winPanel button, #losePanel button {
+    padding: 14px 46px; font-size: 22px; font-weight: 600; border-radius: 12px;
+    background: rgba(255,255,255,0.18);
+  }
+  #winPanel button:hover, #losePanel button:hover { background: rgba(255,255,255,0.28); }
+
+  #shopUI {
+    position: absolute; inset: 0; z-index: 15;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: flex-end;
+    padding-bottom: 18px;
+    background: rgba(0,0,0,0.28);
+    backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px);
+  }
+  #shopUI.open { display: flex; }
+
+  #otherShopUI {
+    position: absolute; inset: 0; z-index: 16;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: flex-end;
+    padding-bottom: 18px;
+    background: rgba(0,0,0,0.08);
+  }
+  #otherShopUI.open { display: flex; }
+
+  .shop-top {
+    position: absolute; top: 14px; left: 14px; right: 14px;
+    display: flex; justify-content: space-between; align-items: center; z-index: 2;
+  }
+  #shopClose, #otherShopClose { padding: 10px 20px; font-size: 16px; font-weight: 600; border-radius: 10px; }
+  .shop-chips { color: #fff; font-size: 17px; font-weight: 600; text-shadow: 0 2px 6px rgba(0,0,0,0.6); }
+
+  .shop-arrow {
+    position: absolute; top: 30%; transform: translateY(-50%);
+    width: 50px; height: 50px; border-radius: 50%;
+    font-size: 22px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center; z-index: 2;
+  }
+  #shopLeft { left: 14px; }
+  #shopRight { right: 14px; }
+  #otherShopLeft { left: 14px; }
+  #otherShopRight { right: 14px; }
+
+  .shop-panel { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; }
+  .shop-card {
+    width: 84%; max-width: 400px;
+    background: rgba(95,95,95,0.92); border-radius: 16px;
+    padding: 14px 18px;
+    display: flex; flex-direction: column; gap: 7px;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.5);
+    text-align: center;
+  }
+  .shop-name { color: #fff; font-size: 21px; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,0.4); }
+  .shop-desc { color: #eaeaea; font-size: 12px; line-height: 1.3; min-height: 28px; }
+  .shop-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 4px; }
+  .stat-row {
+    display: flex; justify-content: space-between; align-items: center;
+    color: #fff; font-size: 12px;
+    background: rgba(0,0,0,0.20); border-radius: 7px; padding: 5px 9px;
+  }
+  .stat-row span:last-child { font-weight: 700; }
+
+  .shop-bottom { display: flex; align-items: center; gap: 14px; }
+  .shop-price { color: #fff; font-size: 16px; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,0.5); }
+  #shopBuy, #otherShopBuy {
+    padding: 11px 38px; font-size: 18px; font-weight: 700; border-radius: 12px; min-width: 170px;
+  }
+  #shopBuy.owned, #otherShopBuy.owned { background: rgba(90,140,90,0.78); }
+  #shopBuy.owned:hover, #otherShopBuy.owned:hover { background: rgba(110,160,110,0.88); }
+  #shopBuy.selected, #otherShopBuy.selected { background: rgba(70,110,70,0.85); opacity: 0.9; cursor: default; }
+  #shopBuy.disabled, #otherShopBuy.disabled { opacity: 0.45; cursor: not-allowed; }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <div id="menuUI">
+    <div class="chips">Чипы: <span id="chipsMenu">0</span></div>
+    <div class="level-info" id="levelInfoWrap">Уровень: 1 / 3</div>
+
+    <button id="otherShopBtn">
+      <span class="colon">:</span>
+      <span class="other-label">другое</span>
+    </button>
+
+    <div class="buttons">
+      <button id="playBtn">Играть</button>
+      <button id="shopBtn">Магазин</button>
+    </div>
+    <div class="upgrade-buttons">
+      <button class="upgrade-btn" id="upgradeDmg">
+        <div class="upg-title">Урон</div>
+        <div class="upg-level" id="upgDmgLevel">Ур. 0</div>
+        <div class="upg-price" id="upgDmgPrice">100</div>
+      </button>
+      <button class="upgrade-btn" id="upgradeHp">
+        <div class="upg-title">Здоровье</div>
+        <div class="upg-level" id="upgHpLevel">Ур. 0</div>
+        <div class="upg-price" id="upgHpPrice">150</div>
+      </button>
+    </div>
+  </div>
+
+  <div id="shopUI">
+    <div class="shop-top">
+      <button id="shopClose">← Назад</button>
+      <div class="shop-chips">Чипы: <span id="shopChips">0</span></div>
+    </div>
+    <button class="shop-arrow" id="shopLeft">◀</button>
+    <button class="shop-arrow" id="shopRight">▶</button>
+    <div class="shop-panel">
+      <div class="shop-card">
+        <div class="shop-name" id="shopName">—</div>
+        <div class="shop-desc" id="shopDesc">—</div>
+        <div class="shop-stats" id="shopStats"></div>
+      </div>
+      <div class="shop-bottom">
+        <div class="shop-price" id="shopPrice">—</div>
+        <button id="shopBuy">Купить</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="otherShopUI">
+    <div class="shop-top">
+      <button id="otherShopClose">← Назад</button>
+      <div class="shop-chips">Чипы: <span id="otherShopChips">0</span></div>
+    </div>
+    <button class="shop-arrow" id="otherShopLeft">◀</button>
+    <button class="shop-arrow" id="otherShopRight">▶</button>
+    <div class="shop-panel">
+      <div class="shop-card">
+        <div class="shop-name" id="otherShopName">—</div>
+        <div class="shop-desc" id="otherShopDesc">—</div>
+        <div class="shop-stats" id="otherShopStats"></div>
+      </div>
+      <div class="shop-bottom">
+        <div class="shop-price" id="otherShopPrice">—</div>
+        <button id="otherShopBuy">Купить</button>
+      </div>
+    </div>
+  </div>
+
+  <button id="pauseBtn">⏸</button>
+  <div id="hpWrap"><div id="hpFill"></div></div>
+  <div id="bossBar"><div id="bossFill"></div></div>
+  <div id="abilityHud"></div>
+
+  <div id="mobileControls">
+    <button id="mcSpecial">E</button>
+    <button id="mcShield">Щит</button>
+    <button id="mcAttack">Удар</button>
+    <button id="mcLeft">◀</button>
+    <button id="mcRight">▶</button>
+  </div>
+
+  <div id="winPanel">
+    <div class="card">
+      <h1>Победа!</h1>
+      <p id="winReward">+100 чипов</p>
+      <button id="nextBtn">Далее</button>
+    </div>
+  </div>
+
+  <div id="losePanel">
+    <div class="card">
+      <h1>Поражение</h1>
+      <p>Ты не добежал</p>
+      <button id="retryBtn">В меню</button>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+
+// ============================================================
+//  RENDERER / SCENE / CAMERA
+// ============================================================
+const container = document.getElementById('game');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+container.insertBefore(renderer.domElement, container.firstChild);
+
+const SKY = 0x5b9bd5;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(SKY);
+scene.fog = new THREE.Fog(SKY, 50, 160);
+
+const camera = new THREE.PerspectiveCamera(56, 9 / 16, 0.1, 400);
+camera.position.set(0, 1.85, 7.8);
+camera.lookAt(0, 1.65, 0);
+
+function fit() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const targetAspect = 9 / 16;
+  let w, h;
+  if (vw / vh > targetAspect) { h = vh; w = h * targetAspect; }
+  else { w = vw; h = w / targetAspect; }
+  container.style.width = w + 'px';
+  container.style.height = h + 'px';
+  resize();
+}
+function resize() {
+  const w = container.clientWidth, h = container.clientHeight;
+  if (!w || !h) return;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+fit();
+window.addEventListener('resize', fit);
+
+// ============================================================
+//  LIGHTS
+// ============================================================
+scene.add(new THREE.HemisphereLight(0xcfe0f2, 0x555555, 1.15));
+
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
+sun.position.set(12, 26, 16);
+sun.target.position.set(0, 0, -30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -40; sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40; sun.shadow.camera.bottom = -40;
+sun.shadow.camera.near = 1; sun.shadow.camera.far = 140;
+sun.shadow.bias = -0.0006;
+scene.add(sun); scene.add(sun.target);
+
+const fill = new THREE.DirectionalLight(0xffffff, 0.35);
+fill.position.set(-8, 10, 6);
+scene.add(fill);
+
+// ============================================================
+//  MATERIALS
+// ============================================================
+const matGround   = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 0.95 });
+const matRoad     = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.95 });
+const matSidewalk = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.90 });
+const matCurb     = new THREE.MeshStandardMaterial({ color: 0xa0a0a0, roughness: 0.85 });
+const matDash     = new THREE.MeshStandardMaterial({ color: 0xb0b0b0, roughness: 0.80 });
+const matRoof     = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.90 });
+const matBld = [
+  new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0x8c8c8c, roughness: 0.85 }),
+  new THREE.MeshStandardMaterial({ color: 0xa4a4a4, roughness: 0.85 }),
+];
+
+// ============================================================
+//  CHARACTERS
+// ============================================================
+const CHARACTERS = [
+  {
+    id: 'regular',
+    name: 'Камерамен',
+    desc: 'Стандартный камерамен с лазерной пушкой. Секретная атака: пощёчина.',
+    price: 0, hp: 100, damage: 2, shieldReduction: 0.90, attackRange: 6.0, laser: true,
+  },
+  {
+    id: 'big',
+    name: 'Большой камерамен',
+    desc: 'Больше здоровья и силы. Секретная атака: удар двумя кулаками.',
+    price: 2500, hp: 200, damage: 4, shieldReduction: 0.90, attackRange: 4.2, laser: false,
+  },
+  {
+    id: 'scientist',
+    name: 'Учёный камерамен',
+    desc: 'Огромная сила и мощнейший щит, но мало здоровья. Секретной атаки нет.',
+    price: 3500, hp: 60, damage: 5, shieldReduction: 0.95, attackRange: 4.5, laser: false,
+  },
+];
+
+let ownedCharacters = ['regular'];
+try {
+  const saved = JSON.parse(localStorage.getItem('cameraman_owned') || 'null');
+  if (Array.isArray(saved) && saved.length) ownedCharacters = saved;
+} catch (e) {}
+if (!ownedCharacters.includes('regular')) ownedCharacters.push('regular');
+
+let selectedCharacter = localStorage.getItem('cameraman_selected') || 'regular';
+
+function isOwned(id) { return ownedCharacters.includes(id); }
+function getCharacterById(id) { return CHARACTERS.find(c => c.id === id) || CHARACTERS[0]; }
+function getSelectedCharacter() {
+  const ch = getCharacterById(selectedCharacter);
+  return isOwned(ch.id) ? ch : CHARACTERS[0];
+}
+
+// ============================================================
+//  LEVEL GROUPS
+// ============================================================
+const level1Group = new THREE.Group();
+const level2Group = new THREE.Group();
+const level3Group = new THREE.Group();
+const level4Group = new THREE.Group(); // арена босса
+scene.add(level1Group, level2Group, level3Group, level4Group);
+level2Group.visible = false;
+level3Group.visible = false;
+level4Group.visible = false;
+
+// ============================================================
+//  LEVEL 1 — УЛИЦА
+// ============================================================
+const ROAD_Z   = -40;
+const ROAD_LEN = 260;
+const FIELD_Z  = -70;
+
+const windowInstances = [];
+function registerWindows(x, z, w, h, d) {
+  const rows  = Math.max(1, Math.floor((h - 3.2) / 2.3));
+  const colsZ = Math.max(1, Math.floor((d - 1.6) / 2.1));
+  const colsX = Math.max(1, Math.floor((w - 1.6) / 2.1));
+  for (let r = 0; r < rows; r++) {
+    const y = 2.4 + r * 2.3;
+    for (let c = 0; c < colsZ; c++) {
+      const zz = z - d / 2 + 1.1 + c * 2.1;
+      windowInstances.push({ x: x - w / 2 - 0.035, y, z: zz, ry: Math.PI / 2 });
+      windowInstances.push({ x: x + w / 2 + 0.035, y, z: zz, ry: Math.PI / 2 });
+    }
+    for (let c = 0; c < colsX; c++) {
+      const xx = x - w / 2 + 1.1 + c * 2.1;
+      windowInstances.push({ x: xx, y, z: z - d / 2 - 0.035, ry: 0 });
+      windowInstances.push({ x: xx, y, z: z + d / 2 + 0.035, ry: 0 });
+    }
+  }
+}
+function makeBuilding(x, z, w, h, d) {
+  const mat = matBld[Math.floor(Math.random() * matBld.length)];
+  const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  b.position.set(x, h / 2, z);
+  b.castShadow = true; b.receiveShadow = true;
+  level1Group.add(b);
+  const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.5, d + 0.3), matRoof);
+  parapet.position.set(x, h + 0.25, z);
+  parapet.castShadow = true; level1Group.add(parapet);
+  registerWindows(x, z, w, h, d);
+}
+
+function buildLevel1() {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 380), matGround);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.05, ROAD_Z);
+  ground.receiveShadow = true;
+  level1Group.add(ground);
+
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(9, ROAD_LEN), matRoad);
+  road.rotation.x = -Math.PI / 2;
+  road.position.set(0, 0, ROAD_Z);
+  road.receiveShadow = true;
+  level1Group.add(road);
+
+  for (let z = 20; z > -150; z -= 4) {
+    const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.18, 2.2), matDash);
+    dash.rotation.x = -Math.PI / 2;
+    dash.position.set(0, 0.012, z);
+    dash.receiveShadow = true;
+    level1Group.add(dash);
+  }
+
+  function makeSidewalk(side) {
+    const g = new THREE.Group();
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.18, ROAD_LEN), matSidewalk);
+    slab.position.set(side * 6.25, 0.09, ROAD_Z);
+    slab.receiveShadow = true; slab.castShadow = true;
+    g.add(slab);
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.28, ROAD_LEN), matCurb);
+    curb.position.set(side * 4.5, 0.14, ROAD_Z);
+    curb.receiveShadow = true; curb.castShadow = true;
+    g.add(curb);
+    return g;
+  }
+  level1Group.add(makeSidewalk(-1));
+  level1Group.add(makeSidewalk(1));
+
+  const leftHeights  = [22, 28, 18, 26, 30, 20, 24, 27, 23, 29, 21];
+  const rightHeights = [24, 20, 30, 22, 26, 18, 28, 21, 27, 23, 25];
+  for (let i = 0; i < 11; i++) {
+    const z = -2 - i * 13;
+    makeBuilding(-12, z, 7, leftHeights[i], 12);
+    makeBuilding( 12, z, 7, rightHeights[i], 12);
+  }
+
+  const field = new THREE.Mesh(
+    new THREE.PlaneGeometry(13, 18),
+    new THREE.MeshStandardMaterial({ color: 0x6a6a6a, roughness: 0.95 })
+  );
+  field.rotation.x = -Math.PI / 2;
+  field.position.set(0, 0.025, -78);
+  field.receiveShadow = true;
+  level1Group.add(field);
+
+  makeBuilding(-13, -88, 8, 26, 10);
+  makeBuilding( 13, -88, 8, 24, 10);
+  makeBuilding(  0, -98, 16, 30, 8);
+
+  const winGeo  = new THREE.BoxGeometry(0.85, 1.15, 0.06);
+  const winMat  = new THREE.MeshStandardMaterial({ color: 0x5c5c5c, roughness: 0.35, metalness: 0.2 });
+  const winMesh = new THREE.InstancedMesh(winGeo, winMat, windowInstances.length);
+  const dummy   = new THREE.Object3D();
+  windowInstances.forEach((w, i) => {
+    dummy.position.set(w.x, w.y, w.z);
+    dummy.rotation.set(0, w.ry, 0);
+    dummy.updateMatrix();
+    winMesh.setMatrixAt(i, dummy.matrix);
+  });
+  winMesh.instanceMatrix.needsUpdate = true;
+  level1Group.add(winMesh);
+}
+
+// ============================================================
+//  LEVEL 2 — КРЫШИ
+// ============================================================
+let level2Structures = [];
+const ROOF_A_END  = -48;
+const ROOF_B_LAND = -62;
+
+function buildLevel2() {
+  const matRoofSurface = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.95 });
+  const matParapet     = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.85 });
+  const matStructure   = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.85 });
+  const matDistBld     = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.9 });
+  const matFarGround   = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 1 });
+
+  const roofA = new THREE.Mesh(new THREE.BoxGeometry(12, 0.3, 49), matRoofSurface);
+  roofA.position.set(0, -0.15, -25.5);
+  roofA.receiveShadow = true;
+  level2Group.add(roofA);
+
+  const roofB = new THREE.Mesh(new THREE.BoxGeometry(12, 0.3, 34), matRoofSurface);
+  roofB.position.set(0, -0.15, -73);
+  roofB.receiveShadow = true;
+  level2Group.add(roofB);
+
+  const addParapet = (x, y, z, w, h, d) => {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), matParapet);
+    p.position.set(x, y, z);
+    p.castShadow = true; p.receiveShadow = true;
+    level2Group.add(p);
+  };
+  addParapet(-6, 0.5, -25.5, 0.3, 1.0, 49);
+  addParapet( 6, 0.5, -25.5, 0.3, 1.0, 49);
+  addParapet( 0, 0.5, -0.5,  12,  1.0, 0.3);
+  addParapet( 0, 0.15, -50,  12,  0.3, 0.3);
+  addParapet(-6, 0.5, -73, 0.3, 1.0, 34);
+  addParapet( 6, 0.5, -73, 0.3, 1.0, 34);
+  addParapet( 0, 0.5, -90, 12,  1.0, 0.3);
+  addParapet( 0, 0.15, -56, 12,  0.3, 0.3);
+
+  const structures = [
+    { x: -4, z: -12, w: 1.8, h: 1.5, d: 1.8 },
+    { x:  4, z: -22, w: 1.8, h: 1.5, d: 1.8 },
+    { x: -4, z: -32, w: 1.8, h: 1.5, d: 1.8 },
+    { x:  4, z: -42, w: 1.8, h: 1.5, d: 1.8 },
+  ];
+  for (const s of structures) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(s.w, s.h, s.d), matStructure);
+    m.position.set(s.x, s.h / 2, s.z);
+    m.castShadow = true; m.receiveShadow = true;
+    level2Group.add(m);
+  }
+  level2Structures = structures;
+
+  const farGround = new THREE.Mesh(new THREE.PlaneGeometry(300, 300), matFarGround);
+  farGround.rotation.x = -Math.PI / 2;
+  farGround.position.set(0, -30, -50);
+  level2Group.add(farGround);
+
+  const distBldgs = [
+    { x: -25, z: -30, w: 12, h: 45, d: 15 },
+    { x:  25, z: -30, w: 12, h: 50, d: 15 },
+    { x: -25, z: -85, w: 12, h: 40, d: 15 },
+    { x:  25, z: -85, w: 12, h: 48, d: 15 },
+    { x:   0, z: -130, w: 30, h: 55, d: 12 },
+    { x: -40, z: -60, w: 15, h: 42, d: 15 },
+    { x:  40, z: -60, w: 15, h: 38, d: 15 },
+  ];
+  for (const b of distBldgs) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), matDistBld);
+    m.position.set(b.x, b.h / 2 - 30, b.z);
+    level2Group.add(m);
+  }
+}
+
+// ============================================================
+//  LEVEL 3 — ПОЛЕ С ДЕРЕВЬЯМИ
+// ============================================================
+let level3Trees = [];
+const LEVEL3_FINISH_Z = -85;
+
+function buildLevel3() {
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(90, 220),
+    new THREE.MeshStandardMaterial({ color: 0x4c7a3f, roughness: 0.97 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.02, -50);
+  ground.receiveShadow = true;
+  level3Group.add(ground);
+
+  const path = new THREE.Mesh(
+    new THREE.PlaneGeometry(6, 220),
+    new THREE.MeshStandardMaterial({ color: 0x6b6154, roughness: 0.95 })
+  );
+  path.rotation.x = -Math.PI / 2;
+  path.position.set(0, 0.01, -50);
+  path.receiveShadow = true;
+  level3Group.add(path);
+
+  const fenceMat = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.85 });
+  const finishBar = new THREE.Mesh(new THREE.BoxGeometry(20, 0.3, 0.4), fenceMat);
+  finishBar.position.set(0, 0.35, LEVEL3_FINISH_Z);
+  finishBar.castShadow = true;
+  level3Group.add(finishBar);
+
+  for (let x = -10; x <= 10; x += 2) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.3, 0.22), fenceMat);
+    post.position.set(x, 0.65, LEVEL3_FINISH_Z);
+    post.castShadow = true;
+    level3Group.add(post);
+  }
+
+  const matTrunk = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 });
+  const matFol1  = new THREE.MeshStandardMaterial({ color: 0x2f6b2f, roughness: 0.85 });
+  const matFol2  = new THREE.MeshStandardMaterial({ color: 0x3d803d, roughness: 0.85 });
+  const matFol3  = new THREE.MeshStandardMaterial({ color: 0x50a050, roughness: 0.85 });
+
+  function createTree(x, z, scale) {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.20 * scale, 0.30 * scale, 2.0 * scale, 8), matTrunk);
+    trunk.position.y = 1.0 * scale;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.30 * scale, 1.8 * scale, 8), matFol1);
+    c1.position.y = 2.5 * scale; c1.castShadow = true; g.add(c1);
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.00 * scale, 1.5 * scale, 8), matFol2);
+    c2.position.y = 3.6 * scale; c2.castShadow = true; g.add(c2);
+    const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.70 * scale, 1.2 * scale, 8), matFol3);
+    c3.position.y = 4.6 * scale; c3.castShadow = true; g.add(c3);
+    g.position.set(x, 0, z);
+    return g;
+  }
+
+  for (let i = 0; i < 46; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = side * (4.0 + Math.random() * 12);
+    const z = 8 - Math.random() * 110;
+    const sc = 0.8 + Math.random() * 0.55;
+    const tree = createTree(x, z, sc);
+    level3Group.add(tree);
+    level3Trees.push({ x, z });
+  }
+
+  for (let i = 0; i < 10; i++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = side * (2.8 + Math.random() * 1.6);
+    const z = -8 - i * 8 - Math.random() * 3;
+    const tree = createTree(x, z, 0.9 + Math.random() * 0.3);
+    level3Group.add(tree);
+    level3Trees.push({ x, z });
+  }
+}
+
+// ============================================================
+//  LEVEL 4 — АРЕНА БОССА
+// ============================================================
+const BOSS_Z = -58;
+const BOSS_STOP_Z = BOSS_Z + 4.5;
+
+function buildLevel4() {
+  const matFloor = new THREE.MeshStandardMaterial({ color: 0x4f4f4f, roughness: 0.95 });
+  const matWall  = new THREE.MeshStandardMaterial({ color: 0x7a7a7a, roughness: 0.85 });
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(24, 100), matFloor);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.set(0, -0.02, -35);
+  ground.receiveShadow = true;
+  level4Group.add(ground);
+
+  for (const s of [-1, 1]) {
+    const w = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 100), matWall);
+    w.position.set(s * 9.5, 0.6, -35);
+    w.castShadow = true;
+    level4Group.add(w);
+  }
+  const back = new THREE.Mesh(new THREE.BoxGeometry(20, 1.2, 0.6), matWall);
+  back.position.set(0, 0.6, -84);
+  level4Group.add(back);
+  const front = new THREE.Mesh(new THREE.BoxGeometry(20, 1.2, 0.6), matWall);
+  front.position.set(0, 0.6, 12);
+  level4Group.add(front);
+
+  // тёмные высотки для атмосферы
+  const matDist = new THREE.MeshStandardMaterial({ color: 0x6e6e6e, roughness: 0.9 });
+  const dist = [
+    { x: -22, z: -30, w: 10, h: 40, d: 12 },
+    { x:  22, z: -30, w: 10, h: 44, d: 12 },
+    { x: -22, z: -70, w: 10, h: 36, d: 12 },
+    { x:  22, z: -70, w: 10, h: 42, d: 12 },
+    { x:   0, z: -110, w: 26, h: 50, d: 10 },
+  ];
+  for (const b of dist) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), matDist);
+    m.position.set(b.x, b.h / 2, b.z);
+    level4Group.add(m);
+  }
+}
+
+buildLevel1();
+buildLevel2();
+buildLevel3();
+buildLevel4();
+
+// ============================================================
+//  КАМЕРАМЕН
+// ============================================================
+function createCameraMan() {
+  const root = new THREE.Group();
+
+  const mBody  = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.55, metalness: 0.25 });
+  const mDark  = new THREE.MeshStandardMaterial({ color: 0x3c3c3c, roughness: 0.55, metalness: 0.45 });
+  const mMid   = new THREE.MeshStandardMaterial({ color: 0x6e6e6e, roughness: 0.65, metalness: 0.15 });
+  const mMetal = new THREE.MeshStandardMaterial({ color: 0x5a5a5a, roughness: 0.30, metalness: 0.90 });
+  const mGlass = new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.05, metalness: 1.00 });
+  const mHood  = new THREE.MeshStandardMaterial({ color: 0x9c9c9c, roughness: 0.60, metalness: 0.30 });
+  const mIR    = new THREE.MeshStandardMaterial({ color: 0x4a4a4a, roughness: 0.35, metalness: 0.70 });
+  const mRec   = new THREE.MeshStandardMaterial({
+    color: 0x6a6a6a, emissive: 0xaaaaaa, emissiveIntensity: 0.05, roughness: 0.40
+  });
+
+  function makeLeg(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.19, 0.84, 0);
+    pivot.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 14), mMid));
+    const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.10, 0.42, 14), mMid);
+    thigh.position.y = -0.22; pivot.add(thigh);
+    const knee = new THREE.Mesh(new THREE.SphereGeometry(0.105, 14, 14), mDark);
+    knee.position.y = -0.43; pivot.add(knee);
+    const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.085, 0.38, 14), mMid);
+    shin.position.y = -0.63; pivot.add(shin);
+    const ankle = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), mDark);
+    ankle.position.y = -0.80; pivot.add(ankle);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.11, 0.34), mDark);
+    foot.position.set(0, -0.785, 0.06); pivot.add(foot);
+    const toe = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.09, 0.10), mMid);
+    toe.position.set(0, -0.79, 0.24); pivot.add(toe);
+    return pivot;
+  }
+  const legL = makeLeg(-1), legR = makeLeg(1);
+  root.add(legL, legR);
+
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.28), mDark);
+  pelvis.position.y = 0.90; root.add(pelvis);
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.07, 0.30), mDark);
+  belt.position.y = 0.98; root.add(belt);
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.03), mMetal);
+  buckle.position.set(0, 0.98, 0.16); root.add(buckle);
+
+  const torso = new THREE.Group();
+  torso.position.y = 1.00; root.add(torso);
+
+  const abdomen = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.28, 0.26), mMid);
+  abdomen.position.y = 0.14; torso.add(abdomen);
+  const chest = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.30), mMid);
+  chest.position.y = 0.50; torso.add(chest);
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.28, 0.02), mBody);
+  plate.position.set(0, 0.52, 0.16); torso.add(plate);
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.32), mDark);
+  collar.position.y = 0.74; torso.add(collar);
+
+  function makeArm(side) {
+    const pivot = new THREE.Group();
+    pivot.position.set(side * 0.34, 0.70, 0);
+    const pad = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 16), mMid);
+    pad.scale.set(1, 0.9, 1); pivot.add(pad);
+    const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.09, 0.34, 12), mMid);
+    upper.position.set(side * 0.06, -0.20, 0); pivot.add(upper);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 12), mDark);
+    elbow.position.set(side * 0.06, -0.40, 0); pivot.add(elbow);
+    const fore = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.32, 12), mMid);
+    fore.position.set(side * 0.06, -0.58, 0); pivot.add(fore);
+    const wrist = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 10), mDark);
+    wrist.position.set(side * 0.06, -0.76, 0); pivot.add(wrist);
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.10), mDark);
+    hand.position.set(side * 0.06, -0.86, 0); pivot.add(hand);
+    for (let i = 0; i < 4; i++) {
+      const finger = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.09, 0.05), mDark);
+      finger.position.set(side * 0.06 - 0.045 + i * 0.03, -0.97, 0.01);
+      pivot.add(finger);
+    }
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.07, 0.05), mDark);
+    thumb.position.set(side * 0.06 + (side > 0 ? -0.075 : 0.075), -0.90, 0.04);
+    thumb.rotation.z = side > 0 ? 0.4 : -0.4;
+    pivot.add(thumb);
+    return pivot;
+  }
+  const armL = makeArm(-1), armR = makeArm(1);
+  torso.add(armL, armR);
+
+  const neckBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.10, 14), mDark);
+  neckBase.position.y = 0.80; torso.add(neckBase);
+  const neckMount = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.14, 14), mMetal);
+  neckMount.position.y = 0.90; torso.add(neckMount);
+
+  const head = new THREE.Group();
+  head.position.y = 0.98; torso.add(head);
+  const mount = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.08, 14), mDark);
+  mount.position.y = 0.04; head.add(mount);
+  const ballJoint = new THREE.Mesh(new THREE.SphereGeometry(0.07, 14, 14), mMetal);
+  ballJoint.position.y = 0.11; head.add(ballJoint);
+
+  const camGroup = new THREE.Group();
+  camGroup.position.y = 0.20; head.add(camGroup);
+
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.44), mBody);
+  camGroup.add(housing);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.50), mHood);
+  hood.position.set(0, 0.20, 0.02); camGroup.add(hood);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.30, 0.04), mDark);
+  bezel.position.set(0, 0, 0.24); camGroup.add(bezel);
+
+  const lensOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.10, 32), mMetal);
+  lensOuter.rotation.x = Math.PI / 2; lensOuter.position.set(0, 0, 0.30); camGroup.add(lensOuter);
+  const lensInner = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.06, 32), mDark);
+  lensInner.rotation.x = Math.PI / 2; lensInner.position.set(0, 0, 0.34); camGroup.add(lensInner);
+  const lensGlass = new THREE.Mesh(new THREE.CircleGeometry(0.085, 32), mGlass);
+  lensGlass.position.set(0, 0, 0.375); camGroup.add(lensGlass);
+  const lensGlow = new THREE.Mesh(new THREE.CircleGeometry(0.026, 24), new THREE.MeshBasicMaterial({ color: 0x3a3a3a }));
+  lensGlow.position.set(0, 0, 0.377); camGroup.add(lensGlow);
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.020, 10, 10), mIR);
+    led.position.set(Math.cos(a) * 0.16, Math.sin(a) * 0.10, 0.26);
+    led.scale.z = 0.45; camGroup.add(led);
+  }
+  const recLed = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 10), mRec);
+  recLed.position.set(0.22, 0.10, 0.255); camGroup.add(recLed);
+  for (let i = 0; i < 5; i++) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.016, 0.22), mDark);
+    vent.position.set(0.275, 0.06 - i * 0.026, -0.05); camGroup.add(vent);
+  }
+  const rear = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.24, 0.02), mDark);
+  rear.position.set(0, 0, -0.23); camGroup.add(rear);
+
+  const cableCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.10, -0.16, -0.10),
+    new THREE.Vector3(0.08, -0.22,  0.00),
+    new THREE.Vector3(0.00, -0.22,  0.10),
+  ]);
+  const cable = new THREE.Mesh(new THREE.TubeGeometry(cableCurve, 20, 0.016, 8, false), mDark);
+  camGroup.add(cable);
+
+  const cloakW = 0.66, cloakH = 1.05;
+  const cloakGeo = new THREE.PlaneGeometry(cloakW, cloakH, 8, 12);
+  const cloakPos = cloakGeo.attributes.position;
+  for (let i = 0; i < cloakPos.count; i++) cloakPos.setY(i, cloakPos.getY(i) - cloakH / 2);
+  cloakPos.needsUpdate = true;
+  cloakGeo.computeVertexNormals();
+
+  const cloakBase = new Float32Array(cloakPos.count * 3);
+  for (let i = 0; i < cloakPos.count; i++) {
+    cloakBase[i * 3]     = cloakPos.getX(i);
+    cloakBase[i * 3 + 1] = cloakPos.getY(i);
+    cloakBase[i * 3 + 2] = cloakPos.getZ(i);
+  }
+
+  const cloakMat = new THREE.MeshStandardMaterial({
+    color: 0x141414, roughness: 0.88, metalness: 0.06, side: THREE.DoubleSide,
+  });
+  const cloak = new THREE.Mesh(cloakGeo, cloakMat);
+  cloak.position.set(0, 0.72, -0.18);
+  cloak.castShadow = true; cloak.receiveShadow = true;
+  torso.add(cloak);
+
+  const shieldMat = new THREE.MeshStandardMaterial({
+    color: 0xa8a8a8, transparent: true, opacity: 0.5,
+    roughness: 0.2, metalness: 0.7, side: THREE.DoubleSide, depthWrite: false,
+  });
+  const shieldMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.9), shieldMat);
+  shieldMesh.position.set(0, 1.25, 0.75);
+  shieldMesh.visible = false;
+  root.add(shieldMesh);
+
+  root.traverse(o => {
+    if (o.isMesh && o !== shieldMesh && o !== cloak) { o.castShadow = true; o.receiveShadow = true; }
+  });
+
+  return {
+    root, torso, head, camGroup, recMat: mRec,
+    legL, legR, armL, armR, shieldMesh,
+    cloakGeo, cloakBase, cloakW, cloakH, cloakMat,
+    mBody, mDark, mMid, mMetal,
+  };
+}
+
+const cameraMan = createCameraMan();
+scene.add(cameraMan.root);
+
+function applyCharacterAppearance(ch) {
+  if (ch.id === 'big') {
+    cameraMan.root.scale.setScalar(1.28);
+    cameraMan.cloakMat.color.set(0x5c3d22);
+    cameraMan.mBody.color.set(0x7a5230);
+    cameraMan.mMid.color.set(0x6b4526);
+    cameraMan.mDark.color.set(0x3a2614);
+  } else if (ch.id === 'scientist') {
+    cameraMan.root.scale.setScalar(1.0);
+    cameraMan.cloakMat.color.set(0xe8e8e8);
+    cameraMan.mBody.color.set(0xdcdcdc);
+    cameraMan.mMid.color.set(0xc8c8c8);
+    cameraMan.mDark.color.set(0x8a8a8a);
+  } else {
+    cameraMan.root.scale.setScalar(1.0);
+    cameraMan.cloakMat.color.set(0x141414);
+    cameraMan.mBody.color.set(0x8a8a8a);
+    cameraMan.mMid.color.set(0x6e6e6e);
+    cameraMan.mDark.color.set(0x3c3c3c);
+  }
+}
+
+function updateCloak(t, moving) {
+  const pos = cameraMan.cloakGeo.attributes.position;
+  const base = cameraMan.cloakBase;
+  const H = cameraMan.cloakH;
+
+  const amp = moving ? 1.35 : 1.0;
+  const push = moving ? 0.20 : 0.12;
+
+  for (let i = 0; i < pos.count; i++) {
+    const bx = base[i * 3];
+    const by = base[i * 3 + 1];
+    const bz = base[i * 3 + 2];
+    const down = Math.min(1, Math.max(0, -by / H));
+    const phase = t * 4.2 + down * 5.0 + bx * 3.0;
+    const waveZ = Math.sin(phase) * 0.10 * amp * down;
+    const waveX = Math.sin(phase * 0.7 + 1.2) * 0.045 * amp * down;
+    const lift  = Math.max(0, Math.sin(phase + 1.0)) * 0.07 * amp * down;
+
+    pos.setX(i, bx + waveX);
+    pos.setY(i, by + lift);
+    pos.setZ(i, bz - push * down - waveZ);
+  }
+  pos.needsUpdate = true;
+  cameraMan.cloakGeo.computeVertexNormals();
+}
+
+// ============================================================
+//  СКИБИДИ-ТУАЛЕТЫ
+// ============================================================
+const TOILET_TYPES = {
+  normal: { hpMult: 1.0, dmgMult: 1.0 },
+  spider: { hpMult: 2.2, dmgMult: 1.5 },
+  big:    { hpMult: 2.8, dmgMult: 1.8 },
+  mutant: { hpMult: 2.0, dmgMult: 1.6 },
+};
+
+function pickToiletType() {
+  const r = Math.random();
+  if (r < 0.12) return 'spider';
+  if (r < 0.24) return 'big';
+  if (r < 0.36) return 'mutant';
+  return 'normal';
+}
+
+function createToilet(type = 'normal') {
+  const g = new THREE.Group();
+  g.rotation.order = 'YXZ';
+
+  const mWhite = new THREE.MeshStandardMaterial({ color: 0xb0b0b0, roughness: 0.7 });
+  const mGray  = new THREE.MeshStandardMaterial({ color: 0x808080, roughness: 0.7 });
+  const mDark  = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, roughness: 0.6 });
+  const mSkin  = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.8 });
+
+  const bodyG = new THREE.Group();
+  g.add(bodyG);
+
+  if (type === 'mutant') {
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.8, 0.55), mGray);
+    torso.position.y = 0.65; bodyG.add(torso);
+
+    const lensRing = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.14, 20), mDark);
+    lensRing.rotation.x = Math.PI / 2; lensRing.position.set(0, 0.65, 0.35); bodyG.add(lensRing);
+    const lensGlass = new THREE.Mesh(new THREE.CircleGeometry(0.13, 20), mDark);
+    lensGlass.position.set(0, 0.65, 0.43); bodyG.add(lensGlass);
+
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.32, 0.4, 18), mWhite);
+    bowl.position.y = 1.2; bodyG.add(bowl);
+    const seat = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.06, 8, 24), mGray);
+    seat.rotation.x = Math.PI / 2; seat.position.y = 1.4; bodyG.add(seat);
+
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.26, 18, 18), mSkin);
+    head.position.y = 1.72; bodyG.add(head);
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 10), mDark);
+      eye.position.set(s * 0.1, 1.76, 0.22); bodyG.add(eye);
+    }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.045, 0.05), mDark);
+    mouth.position.set(0, 1.63, 0.24); bodyG.add(mouth);
+
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.22), mWhite);
+    tank.position.set(0, 1.0, -0.42); bodyG.add(tank);
+  } else {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.25, 0.82), mWhite);
+    base.position.y = 0.125; bodyG.add(base);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.30, 0.42, 18), mWhite);
+    bowl.position.y = 0.46; bodyG.add(bowl);
+    const seat = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.06, 8, 24), mGray);
+    seat.rotation.x = Math.PI / 2; seat.position.y = 0.68; bodyG.add(seat);
+    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.30), mWhite);
+    tank.position.set(0, 0.92, -0.42); bodyG.add(tank);
+    const tankLid = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 0.34), mGray);
+    tankLid.position.set(0, 1.31, -0.42); bodyG.add(tankLid);
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.30, 12), mSkin);
+    neck.position.y = 0.82; bodyG.add(neck);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.23, 18, 18), mSkin);
+    head.position.y = 1.08; bodyG.add(head);
+    for (const s of [-1, 1]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), mDark);
+      eye.position.set(s * 0.09, 1.11, 0.18); bodyG.add(eye);
+    }
+    const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.04, 0.04), mDark);
+    mouth.position.set(0, 1.00, 0.205); bodyG.add(mouth);
+
+    if (type === 'spider') {
+      const legGeo = new THREE.CylinderGeometry(0.035, 0.025, 0.9, 6);
+      for (const side of [-1, 1]) {
+        for (let i = 0; i < 4; i++) {
+          const leg = new THREE.Mesh(legGeo, mGray);
+          leg.position.set(side * 0.42, 0.55, -0.35 + i * 0.24);
+          leg.rotation.z = side * 1.05;
+          leg.rotation.x = 0.2;
+          bodyG.add(leg);
+        }
+      }
+    }
+
+    if (type === 'big') bodyG.scale.setScalar(1.45);
+  }
+
+  let barY = 1.72;
+  if (type === 'big') barY = 2.55;
+  else if (type === 'mutant') barY = 2.2;
+
+  const barBg = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72, 0.09),
+    new THREE.MeshBasicMaterial({ color: 0x333333, depthTest: false })
+  );
+  barBg.position.set(0, barY, 0); barBg.renderOrder = 5; g.add(barBg);
+  const barFill = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.72, 0.09),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false })
+  );
+  barFill.position.set(0, barY, 0.002); barFill.renderOrder = 6; g.add(barFill);
+
+  g.traverse(o => { if (o.isMesh && o.renderOrder === 0) { o.castShadow = true; o.receiveShadow = true; } });
+  return { group: g, barFill };
+}
+
+// ============================================================
+//  БОСС
+// ============================================================
+function createBoss() {
+  const g = new THREE.Group();
+
+  const mWhite = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, roughness: 0.7 });
+  const mGray  = new THREE.MeshStandardMaterial({ color: 0x6a6a6a, roughness: 0.7 });
+  const mDark  = new THREE.MeshStandardMaterial({ color: 0x2e2e2e, roughness: 0.6 });
+  const mSkin  = new THREE.MeshStandardMaterial({ color: 0x8a8a8a, roughness: 0.8 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.6, 2.6), mWhite);
+  base.position.y = 0.3; g.add(base);
+
+  const bowl = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 0.95, 1.4, 24), mWhite);
+  bowl.position.y = 1.3; g.add(bowl);
+
+  const seat = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.18, 10, 28), mGray);
+  seat.rotation.x = Math.PI / 2; seat.position.y = 2.1; g.add(seat);
+
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(2.0, 2.4, 0.9), mWhite);
+  tank.position.set(0, 2.5, -1.5); g.add(tank);
+
+  const tankLid = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 1.1), mGray);
+  tankLid.position.set(0, 3.75, -1.5); g.add(tankLid);
+
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.55, 0.9, 16), mSkin);
+  neck.position.y = 2.9; g.add(neck);
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.8, 24, 24), mSkin);
+  head.position.y = 3.7; g.add(head);
+
+  for (const s of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 12), mDark);
+    eye.position.set(s * 0.3, 3.85, 0.68); g.add(eye);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.12), mDark);
+  mouth.position.set(0, 3.45, 0.74); g.add(mouth);
+
+  for (const s of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.6, 12), mSkin);
+    arm.position.set(s * 1.5, 2.3, 0.2);
+    arm.rotation.z = s * 0.35;
+    g.add(arm);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 12), mSkin);
+    hand.position.set(s * 1.85, 1.5, 0.3);
+    g.add(hand);
+  }
+
+  g.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  return g;
+}
+
+// ============================================================
+//  GAME STATE
+// ============================================================
+const PLAYER_SPEED = 6;
+const TOILET_SPEED = 7;
+const COLLISION_R  = 1.7;
+const TOILET_DAMAGE = 3;
+
+const PLAYER_ATTACK_DURATION = 0.65;
+const SPECIAL_DURATION       = 0.50;
+const SPECIAL_COOLDOWN       = 10.0;
+const TOILET_ATTACK_DURATION = 0.70;
+const TOILET_ATTACK_CD       = 1.60;
+const JUMP_DURATION          = 1.5;
+
+let state = 'menu';
+let paused = false;
+let shieldActive = false;
+let currentLevel = 1;
+
+let jumpState = 'none';
+let jumpStart = { x: 0, z: 0, time: 0 };
+let landingTimer = 0;
+
+let nextLevel = parseInt(localStorage.getItem('cameraman_next_level') || '1', 10);
+if (!(nextLevel >= 1 && nextLevel <= 3)) nextLevel = 1;
+
+let levelsCompleted = parseInt(localStorage.getItem('cameraman_levels') || '0', 10);
+let toiletMult = Math.pow(1.1, levelsCompleted);
+
+let levelsSinceBoss = parseInt(localStorage.getItem('cameraman_since_boss') || '0', 10);
+let bossesDefeated  = parseInt(localStorage.getItem('cameraman_bosses') || '0', 10);
+
+let damageLevel = parseInt(localStorage.getItem('cameraman_dmg_upg') || '0', 10);
+let hpLevel = parseInt(localStorage.getItem('cameraman_hp_upg') || '0', 10);
+
+function dmgCost() { return 100 * (damageLevel + 1); }
+function hpCost()  { return 150 * (hpLevel + 1); }
+
+let hitsDealt = parseInt(localStorage.getItem('cameraman_hits') || '0', 10);
+let abilityCd = 0;
+
+let boss = null;
+let bossProjectiles = [];
+let bossSlam = null;
+
+const keys = {};
+let mcLeftHeld = false;
+let mcRightHeld = false;
+
+const player = {
+  pos: new THREE.Vector3(0, 0, 0),
+  hp: 100, maxHp: 100,
+  damage: 2,
+  shieldReduction: 0.9,
+  attackRange: 4.2,
+  hasLaser: false,
+  runPhase: 0,
+  attackAnim: -1,
+  attackHitDone: false,
+  attackTarget: null,
+  specialAnim: -1,
+  specialHitDone: false,
+  specialTarget: null,
+};
+
+const toilets = [];
+const laserBeams = [];
+let killedCount = 0;
+
+let chips = parseInt(localStorage.getItem('cameraman_chips') || '0', 10);
+function saveChips() { localStorage.setItem('cameraman_chips', String(chips)); }
+function updateChipsMenu() {
+  document.getElementById('chipsMenu').textContent = String(chips);
+  const sc = document.getElementById('shopChips');
+  if (sc) sc.textContent = String(chips);
+  const osc = document.getElementById('otherShopChips');
+  if (osc) osc.textContent = String(chips);
+}
+updateChipsMenu();
+
+function updateLevelInfo() {
+  const el = document.getElementById('levelInfoWrap');
+  if (levelsSinceBoss >= 10) el.textContent = 'Уровень: БОСС';
+  else el.textContent = `Уровень: ${nextLevel} / 3`;
+}
+updateLevelInfo();
+
+function updateUpgradeUI() {
+  document.getElementById('upgDmgLevel').textContent = 'Ур. ' + damageLevel;
+  document.getElementById('upgDmgPrice').textContent = dmgCost() + ' чипов';
+  document.getElementById('upgHpLevel').textContent = 'Ур. ' + hpLevel;
+  document.getElementById('upgHpPrice').textContent = hpCost() + ' чипов';
+}
+updateUpgradeUI();
+
+function updateHpBar() {
+  const pct = Math.max(0, player.hp / player.maxHp) * 100;
+  document.getElementById('hpFill').style.width = pct + '%';
+}
+function updateBossBar() {
+  const bar = document.getElementById('bossBar');
+  if (!boss) { bar.style.display = 'none'; return; }
+  bar.style.display = 'block';
+  const pct = Math.max(0, boss.hp / boss.maxHp) * 100;
+  document.getElementById('bossFill').style.width = pct + '%';
+}
+
+function updateAbilityHud() {
+  const hud = document.getElementById('abilityHud');
+  if (state !== 'playing') { hud.style.display = 'none'; return; }
+
+  const ch = getSelectedCharacter();
+  if (ch.id === 'scientist') { hud.style.display = 'none'; return; }
+
+  hud.style.display = 'block';
+
+  if (ch.id === 'regular' && hitsDealt < 1) {
+    hud.textContent = `E: Пощёчина — нанеси 1 удар`;
+  } else {
+    const name = ch.id === 'big' ? 'Удар 2 кулаками' : 'Пощёчина';
+    if (abilityCd > 0) {
+      hud.textContent = `E: ${name} — ${abilityCd.toFixed(1)} с`;
+    } else {
+      hud.textContent = `E: ${name} — готово`;
+    }
+  }
+}
+
+function resetPlayer() {
+  player.pos.set(0, 0, 0);
+  player.hp = player.maxHp;
+  player.runPhase = 0;
+  player.attackAnim = -1;
+  player.attackHitDone = false;
+  player.attackTarget = null;
+  player.specialAnim = -1;
+  player.specialHitDone = false;
+  player.specialTarget = null;
+
+  cameraMan.root.position.copy(player.pos);
+  cameraMan.root.rotation.y = 0;
+  cameraMan.torso.scale.set(1, 1, 1);
+  cameraMan.torso.rotation.set(0, 0, 0);
+  cameraMan.head.position.y = 0.98;
+  cameraMan.camGroup.rotation.set(0, 0, 0);
+  cameraMan.legL.rotation.x = 0;
+  cameraMan.legR.rotation.x = 0;
+  cameraMan.armL.rotation.x = 0;
+  cameraMan.armR.rotation.x = 0;
+  cameraMan.shieldMesh.visible = false;
+  shieldActive = false;
+}
+
+function resetJump() {
+  jumpState = 'none';
+  jumpStart = { x: 0, z: 0, time: 0 };
+  landingTimer = 0;
+}
+
+function clearToilets() {
+  for (const t of toilets) scene.remove(t.group);
+  toilets.length = 0;
+}
+
+function clearBossProjectiles() {
+  for (const p of bossProjectiles) {
+    scene.remove(p.mesh);
+    p.mesh.geometry.dispose();
+    p.mesh.material.dispose();
+  }
+  bossProjectiles = [];
+  if (bossSlam) {
+    scene.remove(bossSlam.mesh);
+    bossSlam.mesh.geometry.dispose();
+    bossSlam.mesh.material.dispose();
+    bossSlam = null;
+  }
+}
+
+function clearBoss() {
+  if (boss) {
+    scene.remove(boss.group);
+    boss = null;
+  }
+  clearBossProjectiles();
+  document.getElementById('bossBar').style.display = 'none';
+}
+
+function spawnBoss() {
+  clearBoss();
+  const group = createBoss();
+  group.position.set(0, 0, BOSS_Z);
+  scene.add(group);
+  const maxHp = 30 + 15 * bossesDefeated;
+  boss = {
+    group,
+    isBoss: true,
+    hp: maxHp,
+    maxHp: maxHp,
+    pos: new THREE.Vector3(0, 0, BOSS_Z),
+    dead: false,
+    projTimer: 1.0,
+    slamTimer: 2.5,
+    bob: Math.random() * Math.PI * 2,
+  };
+  updateBossBar();
+}
+
+function spawnToilet(x, z) {
+  const type = pickToiletType();
+  const info = TOILET_TYPES[type];
+  const { group, barFill } = createToilet(type);
+  group.position.set(x, 0, z);
+  scene.add(group);
+  const hp = 3 * toiletMult * info.hpMult;
+  toilets.push({
+    group, barFill, type,
+    hp: hp, maxHp: hp,
+    dmgMult: info.dmgMult,
+    pos: new THREE.Vector3(x, 0, z),
+    speed: TOILET_SPEED,
+    attackCd: 0,
+    attackAnim: -1,
+    attackHitDone: false,
+    stun: 0,
+    bob: Math.random() * Math.PI * 2,
+    dead: false,
+  });
+}
+
+function spawnToiletsLevel1() {
+  const count = 3 + Math.floor(Math.random() * 3);
+  killedCount = 0;
+  for (let i = 0; i < count; i++) {
+    const x = -3 + Math.random() * 6;
+    const z = player.pos.z - 14 - Math.random() * 12;
+    spawnToilet(x, z);
+  }
+}
+
+function spawnToiletsLevel2() {
+  const count = 3 + Math.floor(Math.random() * 3);
+  killedCount = 0;
+  for (let i = 0; i < count; i++) {
+    const s = level2Structures[i % level2Structures.length];
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = s.x + side * (s.w / 2 + 0.6);
+    const z = s.z - s.d / 2 - 0.5;
+    spawnToilet(x, z);
+  }
+}
+
+function spawnToiletsLevel3() {
+  const count = 3 + Math.floor(Math.random() * 3);
+  killedCount = 0;
+  const candidates = level3Trees.filter(t => t.z < -8 && t.z > -65);
+  for (let i = 0; i < count; i++) {
+    let base;
+    if (candidates.length > 0) {
+      base = candidates[Math.floor(Math.random() * candidates.length)];
+    } else {
+      base = { x: -3 + Math.random() * 6, z: -15 - Math.random() * 30 };
+    }
+    const side = Math.random() < 0.5 ? -1 : 1;
+    spawnToilet(base.x + side * 0.6, base.z - 0.4);
+  }
+}
+
+function playerWouldCollide(newZ) {
+  for (const tl of toilets) {
+    const dx = player.pos.x - tl.pos.x;
+    const dz = newZ - tl.pos.z;
+    if (Math.hypot(dx, dz) < COLLISION_R) return true;
+  }
+  return false;
+}
+
+// ============================================================
+//  LEVEL FLOW
+// ============================================================
+function setLevelVisibility(num) {
+  level1Group.visible = (num === 1);
+  level2Group.visible = (num === 2);
+  level3Group.visible = (num === 3);
+  level4Group.visible = (num === 4);
+}
+
+function startLevel(num) {
+  currentLevel = num;
+  state = 'playing';
+  paused = false;
+  shieldActive = false;
+  abilityCd = 0;
+
+  const ch = getSelectedCharacter();
+  player.maxHp = ch.hp + hpLevel * 20;
+  player.damage = ch.damage + damageLevel * 1;
+  player.shieldReduction = ch.shieldReduction;
+  player.attackRange = ch.attackRange;
+  player.hasLaser = ch.laser;
+
+  resetPlayer();
+  resetJump();
+  clearToilets();
+  clearBoss();
+  applyCharacterAppearance(ch);
+
+  setLevelVisibility(num);
+
+  if (num === 1) {
+    player.pos.set(0, 0, 0);
+    spawnToiletsLevel1();
+  } else if (num === 2) {
+    player.pos.set(0, 0, -2);
+    spawnToiletsLevel2();
+  } else if (num === 3) {
+    player.pos.set(0, 0, 0);
+    spawnToiletsLevel3();
+  } else {
+    // арена босса
+    player.pos.set(0, 0, 0);
+    spawnBoss();
+  }
+
+  cameraMan.root.position.copy(player.pos);
+  cameraMan.root.rotation.y = Math.PI;
+
+  camera.position.set(player.pos.x, player.pos.y + 2.6, player.pos.z + 5.5);
+  camera.lookAt(player.pos.x, player.pos.y + 1.4, player.pos.z - 5);
+
+  updateHpBar();
+
+  document.getElementById('menuUI').style.display = 'none';
+  document.getElementById('winPanel').style.display = 'none';
+  document.getElementById('losePanel').style.display = 'none';
+  document.getElementById('shopUI').classList.remove('open');
+  document.getElementById('otherShopUI').classList.remove('open');
+  document.getElementById('pauseBtn').style.display = 'flex';
+  document.getElementById('pauseBtn').textContent = '⏸';
+  document.getElementById('hpWrap').style.display = 'block';
+}
+
+function startGame() {
+  if (levelsSinceBoss >= 10) startLevel(4);
+  else startLevel(nextLevel);
+}
+
+function advanceLevel() {
+  nextLevel = (nextLevel % 3) + 1;
+  localStorage.setItem('cameraman_next_level', String(nextLevel));
+  updateLevelInfo();
+}
+
+function win() {
+  state = 'win';
+
+  levelsCompleted++;
+  localStorage.setItem('cameraman_levels', String(levelsCompleted));
+  toiletMult = Math.pow(1.1, levelsCompleted);
+
+  let reward;
+  if (currentLevel === 4) {
+    bossesDefeated++;
+    localStorage.setItem('cameraman_bosses', String(bossesDefeated));
+    levelsSinceBoss = 0;
+    localStorage.setItem('cameraman_since_boss', '0');
+    reward = 200 + Math.floor(Math.random() * 101); // 200..300
+  } else {
+    levelsSinceBoss++;
+    localStorage.setItem('cameraman_since_boss', String(levelsSinceBoss));
+    reward = 100 + Math.floor(Math.random() * 51);
+    advanceLevel();
+  }
+
+  chips += reward;
+  saveChips();
+  updateChipsMenu();
+
+  clearBoss();
+  document.getElementById('bossBar').style.display = 'none';
+
+  document.getElementById('winReward').textContent = `+${reward} чипов`;
+  document.getElementById('winPanel').style.display = 'flex';
+  document.getElementById('pauseBtn').style.display = 'none';
+  document.getElementById('hpWrap').style.display = 'none';
+  document.getElementById('abilityHud').style.display = 'none';
+  document.getElementById('mobileControls').style.display = 'none';
+  updateLevelInfo();
+}
+
+function lose() {
+  state = 'lose';
+  document.getElementById('losePanel').style.display = 'flex';
+  document.getElementById('pauseBtn').style.display = 'none';
+  document.getElementById('hpWrap').style.display = 'none';
+  document.getElementById('abilityHud').style.display = 'none';
+  document.getElementById('bossBar').style.display = 'none';
+  document.getElementById('mobileControls').style.display = 'none';
+}
+
+function toMenu() {
+  state = 'menu';
+  paused = false;
+  shieldActive = false;
+  resetPlayer();
+  resetJump();
+  clearToilets();
+  clearBoss();
+
+  scene.background = new THREE.Color(SKY);
+
+  applyCharacterAppearance(getSelectedCharacter());
+  setLevelVisibility(1);
+
+  camera.position.set(0, 1.85, 7.8);
+  camera.lookAt(0, 1.65, 0);
+
+  document.getElementById('menuUI').style.display = 'flex';
+  document.getElementById('winPanel').style.display = 'none';
+  document.getElementById('losePanel').style.display = 'none';
+  document.getElementById('shopUI').classList.remove('open');
+  document.getElementById('otherShopUI').classList.remove('open');
+  document.getElementById('pauseBtn').style.display = 'none';
+  document.getElementById('hpWrap').style.display = 'none';
+  document.getElementById('abilityHud').style.display = 'none';
+  document.getElementById('bossBar').style.display = 'none';
+  document.getElementById('mobileControls').style.display = 'none';
+  updateChipsMenu();
+  updateLevelInfo();
+  updateUpgradeUI();
+}
+
+// ============================================================
+//  АТАКА
+// ============================================================
+function findTargetInRange(range) {
+  let best = null, bestDist = range;
+  for (const t of toilets) {
+    const d = Math.hypot(t.pos.x - player.pos.x, t.pos.z - player.pos.z);
+    if (d < bestDist) { bestDist = d; best = t; }
+  }
+  return best;
+}
+
+function bossInRange() {
+  if (!boss || boss.dead) return null;
+  const d = Math.hypot(boss.pos.x - player.pos.x, boss.pos.z - player.pos.z);
+  if (d <= player.attackRange + 2.2) return boss;
+  return null;
+}
+
+function tryAttack() {
+  if (player.attackAnim >= 0 || player.specialAnim >= 0) return;
+
+  let target = null;
+  if (currentLevel === 4) {
+    target = bossInRange();
+  } else {
+    target = findTargetInRange(player.attackRange);
+  }
+  if (!target) return;
+
+  player.attackAnim = 0;
+  player.attackHitDone = false;
+  player.attackTarget = target;
+}
+
+function trySpecial() {
+  if (player.attackAnim >= 0 || player.specialAnim >= 0) return;
+
+  const ch = getSelectedCharacter();
+  if (ch.id === 'scientist') return;
+  if (ch.id === 'regular' && hitsDealt < 1) return;
+  if (abilityCd > 0) return;
+
+  let target = null;
+  if (currentLevel === 4) {
+    target = bossInRange();
+  } else {
+    target = findTargetInRange(player.attackRange);
+  }
+  if (!target) return;
+
+  abilityCd = SPECIAL_COOLDOWN;
+  player.specialAnim = 0;
+  player.specialHitDone = false;
+  player.specialTarget = target;
+}
+
+function spawnLaser(targetPos) {
+  const start = new THREE.Vector3(player.pos.x, player.pos.y + 1.55, player.pos.z - 0.2);
+  const end = new THREE.Vector3(targetPos.x, 1.1, targetPos.z);
+  const dir = end.clone().sub(start);
+  const dist = dir.length();
+  if (dist < 0.01) return;
+
+  const geo = new THREE.CylinderGeometry(0.035, 0.035, dist, 6);
+  const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
+  const beam = new THREE.Mesh(geo, mat);
+  beam.position.set((start.x + end.x) / 2, (start.y + end.y) / 2, (start.z + end.z) / 2);
+  beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+  scene.add(beam);
+  laserBeams.push({ mesh: beam, ttl: 0.14, maxTtl: 0.14 });
+}
+
+function registerHit() {
+  hitsDealt++;
+  localStorage.setItem('cameraman_hits', String(hitsDealt));
+}
+
+function dealHit() {
+  const t = player.attackTarget;
+  player.attackTarget = null;
+  if (!t || t.dead) return;
+
+  const d = Math.hypot(t.pos.x - player.pos.x, t.pos.z - player.pos.z);
+  const range = player.attackRange + (t.isBoss ? 2.2 : 0.5);
+  if (d > range) return;
+
+  if (player.hasLaser) spawnLaser(t.pos);
+
+  t.hp -= player.damage;
+  if (t.barFill) t.barFill.scale.x = Math.max(0, t.hp / t.maxHp);
+  registerHit();
+
+  if (t.isBoss) {
+    updateBossBar();
+    if (t.hp <= 0) defeatBoss();
+    return;
+  }
+
+  if (t.hp <= 0) {
+    t.dead = true;
+    scene.remove(t.group);
+    const idx = toilets.indexOf(t);
+    if (idx >= 0) toilets.splice(idx, 1);
+    killedCount++;
+  }
+}
+
+function applySpecialHit() {
+  const t = player.specialTarget;
+  player.specialTarget = null;
+  if (!t || t.dead) return;
+
+  const d = Math.hypot(t.pos.x - player.pos.x, t.pos.z - player.pos.z);
+  const range = player.attackRange + (t.isBoss ? 2.2 : 1.0);
+  if (d > range) return;
+
+  const ch = getSelectedCharacter();
+  let mult = 1.0;
+  if (ch.id === 'regular') mult = 1.3;
+  else if (ch.id === 'big') mult = 1.5;
+
+  if (player.hasLaser) spawnLaser(t.pos);
+
+  t.hp -= player.damage * mult;
+  if (t.barFill) t.barFill.scale.x = Math.max(0, t.hp / t.maxHp);
+
+  if (ch.id === 'regular') {
+    if (!t.isBoss) {
+      t.stun = 2.0;
+      t.attackAnim = -1;
+      t.attackHitDone = true;
+    }
+    hitsDealt = 0;
+    localStorage.setItem('cameraman_hits', '0');
+  }
+
+  if (t.isBoss) {
+    updateBossBar();
+    if (t.hp <= 0) defeatBoss();
+    return;
+  }
+
+  if (t.hp <= 0) {
+    t.dead = true;
+    scene.remove(t.group);
+    const idx = toilets.indexOf(t);
+    if (idx >= 0) toilets.splice(idx, 1);
+    killedCount++;
+  }
+}
+
+function defeatBoss() {
+  if (!boss) return;
+  boss.dead = true;
+  scene.remove(boss.group);
+  boss = null;
+  clearBossProjectiles();
+  document.getElementById('bossBar').style.display = 'none';
+  win();
+}
+
+// ============================================================
+//  БОСС: ОБНОВЛЕНИЕ
+// ============================================================
+function updateBossLevel(dt, t) {
+  if (!boss || boss.dead) return;
+
+  const dx = player.pos.x - boss.pos.x;
+  const dz = player.pos.z - boss.pos.z;
+  boss.group.rotation.y = Math.atan2(dx, dz);
+  boss.bob += dt * 3;
+  boss.group.position.y = Math.abs(Math.sin(boss.bob)) * 0.12;
+
+  // выстрелы
+  boss.projTimer -= dt;
+  if (boss.projTimer <= 0) {
+    boss.projTimer = 1.7;
+    const start = new THREE.Vector3(boss.pos.x + (Math.random() - 0.5) * 1.4, 2.2, boss.pos.z + 1.4);
+    const target = new THREE.Vector3(player.pos.x, 1.3, player.pos.z);
+    const dir = target.clone().sub(start);
+    dir.y = 0;
+    if (dir.lengthSq() < 0.0001) dir.set(0, 0, 1);
+    dir.normalize();
+
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(0.35, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.6 })
+    );
+    mesh.position.copy(start);
+    mesh.castShadow = true;
+    scene.add(mesh);
+
+    bossProjectiles.push({ mesh, vel: dir.multiplyScalar(11), ttl: 5 });
+  }
+
+  // удар по площади (телеграф)
+  boss.slamTimer -= dt;
+  if (boss.slamTimer <= 0) {
+    boss.slamTimer = 5.0;
+    const c = new THREE.Mesh(
+      new THREE.CircleGeometry(2.4, 32),
+      new THREE.MeshBasicMaterial({ color: 0x555555, transparent: true, opacity: 0.45, side: THREE.DoubleSide, depthWrite: false })
+    );
+    c.rotation.x = -Math.PI / 2;
+    c.position.set(player.pos.x, 0.04, player.pos.z);
+    scene.add(c);
+    bossSlam = { mesh: c, x: player.pos.x, z: player.pos.z, timer: 1.1 };
+  }
+
+  // снаряды
+  for (let i = bossProjectiles.length - 1; i >= 0; i--) {
+    const p = bossProjectiles[i];
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.ttl -= dt;
+
+    const ddx = p.mesh.position.x - player.pos.x;
+    const ddz = p.mesh.position.z - player.pos.z;
+    if (Math.hypot(ddx, ddz) < 0.8) {
+      const baseDmg = 10;
+      const dmg = shieldActive ? baseDmg * (1 - player.shieldReduction) : baseDmg;
+      player.hp -= dmg;
+      updateHpBar();
+      p.ttl = 0;
+      if (player.hp <= 0) { lose(); }
+    }
+
+    if (p.ttl <= 0) {
+      scene.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      bossProjectiles.splice(i, 1);
+    }
+  }
+
+  // площадь
+  if (bossSlam) {
+    bossSlam.timer -= dt;
+    const k = 1 - Math.max(0, bossSlam.timer / 1.1);
+    bossSlam.mesh.material.opacity = 0.25 + k * 0.55;
+
+    if (bossSlam.timer <= 0) {
+      const d = Math.hypot(player.pos.x - bossSlam.x, player.pos.z - bossSlam.z);
+      if (d < 2.6) {
+        const baseDmg = 18;
+        const dmg = shieldActive ? baseDmg * (1 - player.shieldReduction) : baseDmg;
+        player.hp -= dmg;
+        updateHpBar();
+        if (player.hp <= 0) lose();
+      }
+      scene.remove(bossSlam.mesh);
+      bossSlam.mesh.geometry.dispose();
+      bossSlam.mesh.material.dispose();
+      bossSlam = null;
+    }
+  }
+
+  if (state !== 'playing') return;
+}
+
+// ============================================================
+//  МАГАЗИН (обычный)
+// ============================================================
+let shopIndex = 0;
+
+function openShop() {
+  shopIndex = CHARACTERS.findIndex(c => c.id === selectedCharacter);
+  if (shopIndex < 0) shopIndex = 0;
+
+  document.getElementById('otherShopUI').classList.remove('open');
+  document.getElementById('menuUI').style.display = 'none'; // СКРЫТЬ МЕНЮ
+  scene.background = new THREE.Color(SKY);
+
+  camera.position.set(0, 1.55, 5.2);
+  camera.lookAt(0, 1.55, 0);
+
+  updateShopUI();
+  document.getElementById('shopUI').classList.add('open');
+}
+
+function closeShop() {
+  document.getElementById('shopUI').classList.remove('open');
+  applyCharacterAppearance(getSelectedCharacter());
+  camera.position.set(0, 1.85, 7.8);
+  camera.lookAt(0, 1.65, 0);
+  scene.background = new THREE.Color(SKY);
+  document.getElementById('menuUI').style.display = 'flex'; // ВЕРНУТЬ МЕНЮ
+  updateChipsMenu();
+}
+
+function updateShopUI() {
+  const ch = CHARACTERS[shopIndex];
+
+  applyCharacterAppearance(ch);
+
+  document.getElementById('shopName').textContent = ch.name;
+  document.getElementById('shopDesc').textContent = ch.desc;
+
+  let statsHtml = `
+    <div class="stat-row"><span>HP</span><span>${ch.hp}</span></div>
+    <div class="stat-row"><span>Урон</span><span>${ch.damage}</span></div>
+    <div class="stat-row"><span>Щит</span><span>${Math.round(ch.shieldReduction * 100)}%</span></div>
+    <div class="stat-row"><span>Дальность</span><span>${ch.attackRange.toFixed(1)}</span></div>
+  `;
+  if (ch.laser) statsHtml += `<div class="stat-row"><span>Лазер</span><span>Да</span></div>`;
+  document.getElementById('shopStats').innerHTML = statsHtml;
+
+  const priceEl = document.getElementById('shopPrice');
+  const buyBtn  = document.getElementById('shopBuy');
+  const owned   = isOwned(ch.id);
+  const selected = selectedCharacter === ch.id;
+
+  buyBtn.classList.remove('owned', 'selected', 'disabled');
+  buyBtn.disabled = false;
+
+  if (owned) {
+    priceEl.textContent = 'Куплено';
+    if (selected) {
+      buyBtn.textContent = 'Выбрано';
+      buyBtn.classList.add('selected');
+      buyBtn.disabled = true;
+    } else {
+      buyBtn.textContent = 'Выбрать';
+      buyBtn.classList.add('owned');
+    }
+  } else {
+    priceEl.textContent = `Цена: ${ch.price}`;
+    if (chips >= ch.price) {
+      buyBtn.textContent = 'Купить';
+    } else {
+      buyBtn.textContent = 'Мало чипов';
+      buyBtn.classList.add('disabled');
+      buyBtn.disabled = true;
+    }
+  }
+
+  document.getElementById('shopChips').textContent = String(chips);
+}
+
+document.getElementById('shopLeft').addEventListener('click', () => {
+  shopIndex = (shopIndex - 1 + CHARACTERS.length) % CHARACTERS.length;
+  updateShopUI();
+});
+document.getElementById('shopRight').addEventListener('click', () => {
+  shopIndex = (shopIndex + 1) % CHARACTERS.length;
+  updateShopUI();
+});
+
+document.getElementById('shopBuy').addEventListener('click', () => {
+  const ch = CHARACTERS[shopIndex];
+
+  if (isOwned(ch.id)) {
+    selectedCharacter = ch.id;
+    localStorage.setItem('cameraman_selected', selectedCharacter);
+    updateShopUI();
+  } else if (chips >= ch.price) {
+    chips -= ch.price;
+    saveChips();
+    updateChipsMenu();
+    ownedCharacters.push(ch.id);
+    localStorage.setItem('cameraman_owned', JSON.stringify(ownedCharacters));
+    selectedCharacter = ch.id;
+    localStorage.setItem('cameraman_selected', selectedCharacter);
+    updateShopUI();
+  }
+});
+
+document.getElementById('shopClose').addEventListener('click', closeShop);
+
+// ============================================================
+//  МАГАЗИН "ДРУГОЕ"
+// ============================================================
+const OTHER_SHOP_ITEMS = [
+  { id: 'big',       discountPrice: 2000, bgColor: 0xd9b93b },
+  { id: 'scientist', discountPrice: 3000, bgColor: 0x3f9a3f },
+];
+let otherShopIndex = 0;
+
+function openOtherShop() {
+  otherShopIndex = 0;
+
+  document.getElementById('shopUI').classList.remove('open');
+  document.getElementById('menuUI').style.display = 'none'; // СКРЫТЬ МЕНЮ
+
+  camera.position.set(0, 1.55, 5.2);
+  camera.lookAt(0, 1.55, 0);
+
+  updateOtherShopUI();
+  document.getElementById('otherShopUI').classList.add('open');
+}
+
+function closeOtherShop() {
+  document.getElementById('otherShopUI').classList.remove('open');
+  scene.background = new THREE.Color(SKY);
+  applyCharacterAppearance(getSelectedCharacter());
+  camera.position.set(0, 1.85, 7.8);
+  camera.lookAt(0, 1.65, 0);
+  document.getElementById('menuUI').style.display = 'flex'; // ВЕРНУТЬ МЕНЮ
+  updateChipsMenu();
+}
+
+function updateOtherShopUI() {
+  const item = OTHER_SHOP_ITEMS[otherShopIndex];
+  const ch = getCharacterById(item.id);
+
+  applyCharacterAppearance(ch);
+  scene.background = new THREE.Color(item.bgColor);
+
+  document.getElementById('otherShopName').textContent = ch.name;
+  document.getElementById('otherShopDesc').textContent = ch.desc;
+
+  let statsHtml = `
+    <div class="stat-row"><span>HP</span><span>${ch.hp}</span></div>
+    <div class="stat-row"><span>Урон</span><span>${ch.damage}</span></div>
+    <div class="stat-row"><span>Щит</span><span>${Math.round(ch.shieldReduction * 100)}%</span></div>
+    <div class="stat-row"><span>Дальность</span><span>${ch.attackRange.toFixed(1)}</span></div>
+  `;
+  document.getElementById('otherShopStats').innerHTML = statsHtml;
+
+  const priceEl = document.getElementById('otherShopPrice');
+  const buyBtn  = document.getElementById('otherShopBuy');
+  const owned   = isOwned(ch.id);
+  const selected = selectedCharacter === ch.id;
+
+  buyBtn.classList.remove('owned', 'selected', 'disabled');
+  buyBtn.disabled = false;
+
+  if (owned) {
+    priceEl.textContent = 'Куплено';
+    if (selected) {
+      buyBtn.textContent = 'Выбрано';
+      buyBtn.classList.add('selected');
+      buyBtn.disabled = true;
+    } else {
+      buyBtn.textContent = 'Выбрать';
+      buyBtn.classList.add('owned');
+    }
+  } else {
+    priceEl.textContent = `Цена: ${item.discountPrice} (скидка 500)`;
+    if (chips >= item.discountPrice) {
+      buyBtn.textContent = 'Купить';
+    } else {
+      buyBtn.textContent = 'Мало чипов';
+      buyBtn.classList.add('disabled');
+      buyBtn.disabled = true;
+    }
+  }
+
+  document.getElementById('otherShopChips').textContent = String(chips);
+}
+
+document.getElementById('otherShopLeft').addEventListener('click', () => {
+  otherShopIndex = (otherShopIndex - 1 + OTHER_SHOP_ITEMS.length) % OTHER_SHOP_ITEMS.length;
+  updateOtherShopUI();
+});
+document.getElementById('otherShopRight').addEventListener('click', () => {
+  otherShopIndex = (otherShopIndex + 1) % OTHER_SHOP_ITEMS.length;
+  updateOtherShopUI();
+});
+
+document.getElementById('otherShopBuy').addEventListener('click', () => {
+  const item = OTHER_SHOP_ITEMS[otherShopIndex];
+  const ch = getCharacterById(item.id);
+
+  if (isOwned(ch.id)) {
+    selectedCharacter = ch.id;
+    localStorage.setItem('cameraman_selected', selectedCharacter);
+    updateOtherShopUI();
+  } else if (chips >= item.discountPrice) {
+    chips -= item.discountPrice;
+    saveChips();
+    updateChipsMenu();
+    ownedCharacters.push(ch.id);
+    localStorage.setItem('cameraman_owned', JSON.stringify(ownedCharacters));
+    selectedCharacter = ch.id;
+    localStorage.setItem('cameraman_selected', selectedCharacter);
+    updateOtherShopUI();
+  }
+});
+
+document.getElementById('otherShopClose').addEventListener('click', closeOtherShop);
+document.getElementById('otherShopBtn').addEventListener('click', openOtherShop);
+
+// ============================================================
+//  ПРОКАЧКА
+// ============================================================
+function animateUpgradeBtn(btn, ok) {
+  btn.classList.remove('pop', 'deny');
+  void btn.offsetWidth;
+  btn.classList.add(ok ? 'pop' : 'deny');
+  setTimeout(() => btn.classList.remove('pop', 'deny'), 420);
+}
+
+function buyDamageUpgrade() {
+  const btn = document.getElementById('upgradeDmg');
+  const cost = dmgCost();
+  if (chips < cost) { animateUpgradeBtn(btn, false); return; }
+
+  chips -= cost;
+  damageLevel++;
+  saveChips();
+  localStorage.setItem('cameraman_dmg_upg', String(damageLevel));
+  updateChipsMenu();
+  updateUpgradeUI();
+  animateUpgradeBtn(btn, true);
+}
+
+function buyHpUpgrade() {
+  const btn = document.getElementById('upgradeHp');
+  const cost = hpCost();
+  if (chips < cost) { animateUpgradeBtn(btn, false); return; }
+
+  chips -= cost;
+  hpLevel++;
+  saveChips();
+  localStorage.setItem('cameraman_hp_upg', String(hpLevel));
+  updateChipsMenu();
+  updateUpgradeUI();
+  animateUpgradeBtn(btn, true);
+}
+
+document.getElementById('upgradeDmg').addEventListener('click', buyDamageUpgrade);
+document.getElementById('upgradeHp').addEventListener('click', buyHpUpgrade);
+
+// ============================================================
+//  INPUT (клавиатура + мышь + тач)
+// ============================================================
+function startShield() {
+  shieldActive = true;
+  if (player.attackAnim >= 0) {
+    player.attackAnim = -1;
+    player.attackHitDone = true;
+    player.attackTarget = null;
+    cameraMan.armR.rotation.x = 0;
+    cameraMan.torso.rotation.y = 0;
+    cameraMan.torso.rotation.x = 0;
+  }
+}
+function stopShield() { shieldActive = false; }
+
+renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (state !== 'playing' || paused) return;
+
+  if (e.button === 0) {
+    if (!shieldActive && jumpState === 'none') tryAttack();
+  } else if (e.button === 2) {
+    startShield();
+  }
+});
+
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 2) stopShield();
+});
+window.addEventListener('blur', () => {
+  stopShield();
+  mcLeftHeld = false;
+  mcRightHeld = false;
+  for (const k in keys) keys[k] = false;
+});
+
+window.addEventListener('keydown', (e) => {
+  keys[e.code] = true;
+  if (e.code === 'KeyE' && state === 'playing' && !paused) trySpecial();
+});
+window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+// тач-кнопки
+const mcAttack  = document.getElementById('mcAttack');
+const mcShield  = document.getElementById('mcShield');
+const mcSpecial = document.getElementById('mcSpecial');
+const mcLeft    = document.getElementById('mcLeft');
+const mcRight   = document.getElementById('mcRight');
+
+mcAttack.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (state === 'playing' && !paused && jumpState === 'none') tryAttack();
+});
+mcSpecial.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (state === 'playing' && !paused) trySpecial();
+});
+mcShield.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  if (state === 'playing' && !paused) startShield();
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => {
+  mcShield.addEventListener(ev, () => stopShield());
+});
+mcLeft.addEventListener('pointerdown', (e) => { e.preventDefault(); mcLeftHeld = true; });
+mcRight.addEventListener('pointerdown', (e) => { e.preventDefault(); mcRightHeld = true; });
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => {
+  mcLeft.addEventListener(ev, () => { mcLeftHeld = false; });
+  mcRight.addEventListener(ev, () => { mcRightHeld = false; });
+});
+
+document.getElementById('playBtn').addEventListener('click', startGame);
+document.getElementById('shopBtn').addEventListener('click', openShop);
+
+document.getElementById('nextBtn').addEventListener('click', toMenu);
+document.getElementById('retryBtn').addEventListener('click', toMenu);
+
+document.getElementById('pauseBtn').addEventListener('click', () => {
+  if (state !== 'playing') return;
+  paused = !paused;
+  document.getElementById('pauseBtn').textContent = paused ? '▶' : '⏸';
+});
+
+// ============================================================
+//  ANIMATION LOOP
+// ============================================================
+const clock = new THREE.Clock();
+let recBlink = 0.05;
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  const dt = Math.min(clock.getDelta(), 0.05);
+  const t  = clock.elapsedTime;
+
+  let canMove = false;
+
+  cameraMan.shieldMesh.visible = shieldActive && state === 'playing' && !paused;
+
+  // мобильные контролы
+  const mc = document.getElementById('mobileControls');
+  if (state === 'playing' && !paused) {
+    mc.style.display = 'block';
+    const isBoss = currentLevel === 4;
+    mcLeft.style.display  = isBoss ? 'flex' : 'none';
+    mcRight.style.display = isBoss ? 'flex' : 'none';
+    mcSpecial.style.display = (getSelectedCharacter().id === 'scientist') ? 'none' : 'flex';
+  } else {
+    mc.style.display = 'none';
+  }
+
+  // босс-бар
+  const bossBar = document.getElementById('bossBar');
+  if (state === 'playing' && currentLevel === 4 && boss) {
+    bossBar.style.display = 'block';
+  } else if (state !== 'playing' || currentLevel !== 4) {
+    bossBar.style.display = 'none';
+  }
+
+  for (let i = laserBeams.length - 1; i >= 0; i--) {
+    const lb = laserBeams[i];
+    lb.ttl -= dt;
+    lb.mesh.material.opacity = Math.max(0, lb.ttl / lb.maxTtl) * 0.85;
+    if (lb.ttl <= 0) {
+      scene.remove(lb.mesh);
+      lb.mesh.geometry.dispose();
+      lb.mesh.material.dispose();
+      laserBeams.splice(i, 1);
+    }
+  }
+
+  if (state === 'menu') {
+    const breath = (Math.sin(t * 1.6) + 1) * 0.5;
+    cameraMan.torso.scale.set(1 + breath * 0.012, 1 + breath * 0.028, 1 + breath * 0.022);
+    cameraMan.head.position.y = 0.98 + breath * 0.018;
+    cameraMan.camGroup.rotation.y = Math.sin(t * 0.55) * 0.06;
+    cameraMan.camGroup.rotation.x = Math.sin(t * 0.45) * 0.02;
+    cameraMan.root.position.set(0, 0, 0);
+    cameraMan.root.rotation.y = 0;
+    recBlink = (t % 1.1) < 0.22 ? 1.5 : 0.04;
+
+  } else if (state === 'playing' && !paused) {
+
+    if (abilityCd > 0) abilityCd = Math.max(0, abilityCd - dt);
+
+    // ----- ПРЫЖОК (уровень 2) -----
+    if (currentLevel === 2) {
+      if (jumpState === 'none' && player.pos.z <= ROOF_A_END && toilets.length === 0) {
+        jumpState = 'jumping';
+        jumpStart = { x: player.pos.x, z: player.pos.z, time: 0 };
+      }
+
+      if (jumpState === 'jumping') {
+        jumpStart.time += dt;
+        const k = jumpStart.time / JUMP_DURATION;
+        if (k >= 1) {
+          jumpState = 'landed';
+          player.pos.set(jumpStart.x, 0, ROOF_B_LAND);
+        } else {
+          const z = jumpStart.z + (ROOF_B_LAND - jumpStart.z) * k;
+          const y = Math.sin(k * Math.PI) * 3.0;
+          player.pos.set(jumpStart.x, y, z);
+        }
+        cameraMan.legL.rotation.x = -0.5;
+        cameraMan.legR.rotation.x = -0.5;
+        cameraMan.armL.rotation.x = -0.4;
+        cameraMan.armR.rotation.x = -0.4;
+      }
+
+      if (jumpState === 'landed') landingTimer += dt;
+    }
+
+    // ----- ДВИЖЕНИЕ -----
+    if (currentLevel === 4) {
+      // боковое движение (уклонение)
+      let mv = 0;
+      if (keys['KeyA'] || keys['ArrowLeft'] || mcLeftHeld) mv -= 1;
+      if (keys['KeyD'] || keys['ArrowRight'] || mcRightHeld) mv += 1;
+      if (mv !== 0) {
+        player.pos.x = Math.max(-7, Math.min(7, player.pos.x + mv * 6 * dt));
+      }
+
+      // автобег вперёд до босса
+      if (player.attackAnim < 0 && player.specialAnim < 0 && player.pos.z > BOSS_STOP_Z) {
+        player.pos.z = Math.max(BOSS_STOP_Z, player.pos.z - PLAYER_SPEED * dt);
+        canMove = true;
+        player.runPhase += dt * 12;
+      }
+
+      updateBossLevel(dt, t);
+      if (state !== 'playing') {
+        // проиграли в updateBossLevel
+      }
+    } else if (jumpState === 'none' && player.attackAnim < 0 && player.specialAnim < 0) {
+      let newZ = player.pos.z - PLAYER_SPEED * dt;
+
+      if (currentLevel === 1)      newZ = Math.max(newZ, FIELD_Z);
+      else if (currentLevel === 2) newZ = Math.max(newZ, ROOF_A_END);
+      else                         newZ = Math.max(newZ, LEVEL3_FINISH_Z);
+
+      if (!playerWouldCollide(newZ)) {
+        player.pos.z = newZ;
+        canMove = true;
+        player.runPhase += dt * 12;
+      }
+    }
+
+    // ----- НОГИ -----
+    if (canMove) {
+      const swing = Math.sin(player.runPhase) * 0.7;
+      cameraMan.legL.rotation.x = swing;
+      cameraMan.legR.rotation.x = -swing;
+    } else if (jumpState !== 'jumping') {
+      cameraMan.legL.rotation.x *= 0.85;
+      cameraMan.legR.rotation.x *= 0.85;
+    }
+
+    // ----- РУКИ -----
+    if (shieldActive) {
+      cameraMan.armL.rotation.x = -1.3;
+      cameraMan.armR.rotation.x = -1.3;
+    } else if (jumpState === 'jumping') {
+      // поза задана
+    } else if (canMove) {
+      const swing = Math.sin(player.runPhase) * 0.7;
+      cameraMan.armL.rotation.x = -swing * 0.5;
+      cameraMan.armR.rotation.x = swing * 0.5;
+    } else if (player.attackAnim < 0 && player.specialAnim < 0) {
+      cameraMan.armL.rotation.x *= 0.85;
+      cameraMan.armR.rotation.x *= 0.85;
+    }
+
+    // ----- ОБЫЧНЫЙ УДАР -----
+    if (player.attackAnim >= 0) {
+      player.attackAnim += dt / PLAYER_ATTACK_DURATION;
+      const p = player.attackAnim;
+
+      let armRAngle = 0, torsoTwist = 0, torsoLean = 0;
+
+      if (p < 0.35) {
+        const k = p / 0.35; const e = k * k * (3 - 2 * k);
+        armRAngle = e * 0.9; torsoTwist = e * 0.30; torsoLean = -e * 0.10;
+      } else if (p < 0.55) {
+        const k = (p - 0.35) / 0.20; const e = k * k * (3 - 2 * k);
+        armRAngle = 0.9 - e * 2.4; torsoTwist = 0.30 - e * 0.60; torsoLean = -0.10 + e * 0.25;
+      } else if (p < 0.75) {
+        armRAngle = -1.5; torsoTwist = -0.30; torsoLean = 0.15;
+      } else {
+        const k = Math.min(1, (p - 0.75) / 0.25); const e = k * k * (3 - 2 * k);
+        armRAngle = -1.5 * (1 - e); torsoTwist = -0.30 * (1 - e); torsoLean = 0.15 * (1 - e);
+      }
+
+      cameraMan.armR.rotation.x  = armRAngle;
+      cameraMan.torso.rotation.y = torsoTwist;
+      cameraMan.torso.rotation.x = torsoLean;
+
+      if (!player.attackHitDone && p >= 0.45) {
+        player.attackHitDone = true;
+        dealHit();
+      }
+
+      if (p >= 1) {
+        player.attackAnim = -1;
+        cameraMan.armR.rotation.x = 0;
+        cameraMan.torso.rotation.y = 0;
+        cameraMan.torso.rotation.x = 0;
+      }
+    } else if (player.specialAnim < 0) {
+      cameraMan.torso.rotation.y = 0;
+      cameraMan.torso.rotation.x = 0;
+    }
+
+    // ----- СЕКРЕТНАЯ АТАКА -----
+    if (player.specialAnim >= 0) {
+      player.specialAnim += dt / SPECIAL_DURATION;
+      const p = player.specialAnim;
+      const s = Math.sin(Math.min(1, p) * Math.PI);
+      const ch = getSelectedCharacter();
+
+      if (ch.id === 'big') {
+        cameraMan.armL.rotation.x = -1.6 * s;
+        cameraMan.armR.rotation.x = -1.6 * s;
+        cameraMan.torso.rotation.x = 0.22 * s;
+        cameraMan.torso.rotation.y = 0;
+      } else {
+        cameraMan.armR.rotation.x = -1.8 * s;
+        cameraMan.torso.rotation.y = -0.45 * s;
+        cameraMan.torso.rotation.x = 0.10 * s;
+      }
+
+      if (!player.specialHitDone && p >= 0.45) {
+        player.specialHitDone = true;
+        applySpecialHit();
+      }
+
+      if (p >= 1) {
+        player.specialAnim = -1;
+        cameraMan.armL.rotation.x = 0;
+        cameraMan.armR.rotation.x = 0;
+        cameraMan.torso.rotation.y = 0;
+        cameraMan.torso.rotation.x = 0;
+      }
+    }
+
+    cameraMan.root.position.copy(player.pos);
+    cameraMan.root.rotation.y = Math.PI;
+
+    // ----- ТУАЛЕТЫ (не на арене босса) -----
+    if (currentLevel !== 4) {
+      for (const tl of toilets) {
+        const dx = player.pos.x - tl.pos.x;
+        const dz = player.pos.z - tl.pos.z;
+        const dist = Math.hypot(dx, dz);
+
+        const facingX = dist > 0.001 ? dx / dist : 0;
+        const facingZ = dist > 0.001 ? dz / dist : 1;
+
+        let tilt = 0, lunge = 0;
+
+        if (tl.stun > 0) {
+          tl.stun -= dt;
+          tl.attackAnim = -1;
+          tl.group.rotation.z = Math.sin(t * 34 + tl.bob) * 0.13;
+          tl.group.rotation.x = 0;
+          tl.bob += dt * 12;
+          const bobY = Math.abs(Math.sin(tl.bob)) * 0.08;
+          tl.group.position.set(tl.pos.x, bobY, tl.pos.z);
+          tl.group.rotation.y = Math.atan2(dx, dz);
+          continue;
+        }
+
+        tl.group.rotation.z = 0;
+
+        tl.attackCd -= dt;
+
+        if (tl.attackAnim < 0 && tl.attackCd <= 0 && dist < COLLISION_R + 0.4) {
+          tl.attackAnim = 0;
+          tl.attackHitDone = false;
+          tl.attackCd = TOILET_ATTACK_CD;
+        }
+
+        if (tl.attackAnim < 0 && dist > COLLISION_R) {
+          tl.pos.x += facingX * tl.speed * dt;
+          tl.pos.z += facingZ * tl.speed * dt;
+        }
+
+        if (tl.attackAnim >= 0) {
+          tl.attackAnim += dt / TOILET_ATTACK_DURATION;
+          const p = tl.attackAnim;
+
+          if (p < 0.35) {
+            const k = p / 0.35; const e = k * k * (3 - 2 * k);
+            tilt = -e * 0.35; lunge = -e * 0.15;
+          } else if (p < 0.55) {
+            const k = (p - 0.35) / 0.20; const e = k * k * (3 - 2 * k);
+            tilt = -0.35 + e * 0.85; lunge = -0.15 + e * 0.75;
+          } else if (p < 0.72) {
+            tilt = 0.50; lunge = 0.60;
+          } else {
+            const k = Math.min(1, (p - 0.72) / 0.28); const e = k * k * (3 - 2 * k);
+            tilt = 0.50 * (1 - e); lunge = 0.60 * (1 - e);
+          }
+
+          if (!tl.attackHitDone && p >= 0.50) {
+            tl.attackHitDone = true;
+            const hitDist = Math.hypot(player.pos.x - tl.pos.x, player.pos.z - tl.pos.z);
+            if (hitDist < COLLISION_R + 0.6) {
+              const baseDmg = TOILET_DAMAGE * toiletMult * tl.dmgMult;
+              const dmg = shieldActive ? baseDmg * (1 - player.shieldReduction) : baseDmg;
+              player.hp -= dmg;
+              updateHpBar();
+              if (player.hp <= 0) { lose(); break; }
+            }
+          }
+
+          if (p >= 1) tl.attackAnim = -1;
+        }
+
+        tl.bob += dt * 12;
+        const bobY = Math.abs(Math.sin(tl.bob)) * 0.08;
+
+        tl.group.position.set(
+          tl.pos.x + facingX * lunge,
+          bobY,
+          tl.pos.z + facingZ * lunge
+        );
+        tl.group.rotation.y = Math.atan2(dx, dz);
+        tl.group.rotation.x = tilt;
+      }
+    }
+
+    // ----- КАМЕРА -----
+    const camGoal = new THREE.Vector3(player.pos.x, player.pos.y + 2.6, player.pos.z + 5.5);
+    camera.position.lerp(camGoal, Math.min(1, dt * 6));
+    camera.lookAt(player.pos.x, player.pos.y + 1.4, player.pos.z - 5);
+
+    // ----- ПОБЕДА -----
+    if (state === 'playing') {
+      if (currentLevel === 1 && player.pos.z <= FIELD_Z && toilets.length === 0) {
+        win();
+      } else if (currentLevel === 2 && jumpState === 'landed' && landingTimer > 0.5) {
+        win();
+      } else if (currentLevel === 3 && player.pos.z <= LEVEL3_FINISH_Z && toilets.length === 0) {
+        win();
+      }
+    }
+
+    recBlink = (t % 1.1) < 0.22 ? 1.5 : 0.04;
+  }
+
+  updateAbilityHud();
+  updateCloak(t, canMove);
+  cameraMan.recMat.emissiveIntensity = recBlink;
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
