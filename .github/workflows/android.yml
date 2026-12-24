@@ -61,16 +61,19 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import re
           p = Path("index.html")
           s = p.read_text(encoding="utf-8")
-          s = s.replace(
-              '<button class="download" type="button" disabled aria-disabled="true">СКАЧАТЬ</button>\\n    <p class="soon">СКОРО ДОСТУПНО</p>',
-              '<a class="download" href="https://github.com/aroslavlubimov0-eng/Tolet-fait/releases/latest/download/ToletFait.apk">СКАЧАТЬ APK</a>\\n    <p class="soon">ANDROID · APK</p>'
+          s = re.sub(
+              r'<button class="download"[^>]*>СКАЧАТЬ</button>',
+              '<a class="download" href="https://github.com/aroslavlubimov0-eng/Tolet-fait/releases/latest/download/ToletFait.apk">СКАЧАТЬ APK</a>',
+              s
           )
           s = s.replace(
               '.download{display:inline-flex;align-items:center;justify-content:center;min-width:220px;padding:17px 34px;border:1px solid #6579ad;border-radius:12px;background:#252f49;color:#8e9bb6;font-weight:850;font-size:15px;letter-spacing:.16em;cursor:not-allowed;box-shadow:0 12px 40px #0005}',
               '.download{display:inline-flex;align-items:center;justify-content:center;min-width:220px;padding:17px 34px;border:1px solid #8fa8ff;border-radius:12px;background:#8fa8ff;color:#090b12;font-weight:850;font-size:15px;letter-spacing:.16em;text-decoration:none;cursor:pointer;box-shadow:0 12px 40px #0005}'
           )
+          s = s.replace('<p class="soon">СКОРО ДОСТУПНО</p>', '<p class="soon">ANDROID · APK</p>')
           p.write_text(s, encoding="utf-8")
           PY
           if git diff --quiet -- index.html; then
